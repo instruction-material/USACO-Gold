@@ -1,87 +1,73 @@
-// http://usaco.org/index.php?page=viewproblem2&cpid=741
+import java.io.BufferedInputStream;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.NoSuchElementException;
+import java.util.Scanner;
+import java.util.Set;
 
-import java.io.*;
-import java.util.*;
-
-/**
- * @brief Solve the lesson problem using the provided input and output format
- */
 class Main {
-    /**
-   * @brief Read input, compute the answer, and write output
-   *
-   * @param args Command-line arguments
-   */
-    public static void main(String[] args) throws IOException {
-        // read input
-        BufferedReader br = new BufferedReader(new FileReader("cownomics.in"));
-        StringTokenizer st = new StringTokenizer(br.readLine());
-        int N = Integer.parseInt(st.nextToken());
-        int M = Integer.parseInt(st.nextToken());
-
-        String[] spottyCows = new String[N];
-        String[] plainCows = new String[N];
-
-        for (int i = 0; i < N; i++) {
-            spottyCows[i] = br.readLine();
+    private static String[] readGroup(Scanner input, int cows, int columns) {
+        String[] rows = new String[cows];
+        for (int i = 0; i < cows; i++) {
+            String row = input.next();
+            if (row.length() != columns || !row.matches("[ACGT]+")) {
+                throw new IllegalArgumentException("Expected an ACGT string of length M");
+            }
+            rows[i] = row;
         }
-        for (int i = 0; i < N; i++) {
-            plainCows[i] = br.readLine();
-        }
+        return rows;
+    }
 
-        // in this problem, we want to calculate the length of the smallest subsequence in the genome where none of the subsequences of the spotty cows are found in the plain cows. the brute force approach would be to iterate over all possible lengths and starting positions, which is too slow
-        // instead, we binary search over all possible lengths and checking all possible starting positions
-
-        int low = 1;    // min possible value for the length
-        int high = M;   // max possible value for the length
-        int answer = M; // set answer to max possible value for now
-
-        while (low <= high) {
-            // update mid (i.e. the length of the subsequence for this iteration of binary search)
-            int mid = (low + high) / 2;
-
-            boolean foundSubsequenceExplainingSpottiness = false;
-
-            // iterate over all possible starting positions
-            for (int start = 0; start < M - mid; start++) {
-
-                // create set of spotty cow subsequences
-                HashSet<String> s = new HashSet<String>();
-                for (int i = 0; i < N; i++) {
-                    s.add(spottyCows[i].substring(start, start + mid));
-                }
-
-                // iterate over plain cow subsequences and check if any of these are contained in the set, meaning this subsequence does not explain spottiness
-                boolean isValid = true;
-
-                for (int i = 0; i < N; i++) {
-                    String p = plainCows[i].substring(start, start + mid);
-                    if (s.contains(p)) {
-                        isValid = false;
-                        break;
-                    }
-                }
-
-                // break out of looping over all possible starting positions for this length if we found a subsequence that explains spottiness
-                if (isValid) {
-                    foundSubsequenceExplainingSpottiness = true;
-                    break;
+    public static void main(String[] args) {
+        try (Scanner input = new Scanner(new BufferedInputStream(
+                Files.newInputStream(Path.of("cownomics.in"))))) {
+            int cows = input.nextInt();
+            int columns = input.nextInt();
+            if (cows < 1 || cows > 500 || columns < 3 || columns > 500) {
+                throw new IllegalArgumentException("Expected 1..500 cows per group and 3..500 columns");
+            }
+            String[] spotted = readGroup(input, cows, columns);
+            String[] plain = readGroup(input, cows, columns);
+            Set<String> spottedRows = new HashSet<>(Arrays.asList(spotted));
+            for (String row : plain) {
+                if (spottedRows.contains(row)) {
+                    throw new IllegalArgumentException("The groups share a full row");
                 }
             }
+            if (input.hasNext()) {
+                throw new IllegalArgumentException("Unexpected trailing input");
+            }
+            int answer = shortestWindow(spotted, plain, columns);
+            Files.writeString(Path.of("cownomics.out"), answer + "\n");
+        } catch (IOException | IllegalArgumentException | NoSuchElementException |
+                 UnsupportedOperationException error) {
+            System.err.println(error.getMessage());
+            System.exit(2);
+        }
+    }
 
-            // update binary search - if we found a subsequences that explains spottiness, then we look for smaller lengths; otherwise, look fo longer lengths
-            if (foundSubsequenceExplainingSpottiness) {
-                high = mid - 1;
-                answer = Math.min(answer, mid); // update answer
-            } else {
-                low = mid + 1;
+    static int shortestWindow(String[] spotted, String[] plain, int columns) {
+        int[] longestMatch = new int[columns];
+        for (String left : spotted) {
+            for (String right : plain) {
+                int equalRun = 0;
+                for (int column = columns - 1; column >= 0; column--) {
+                    equalRun = left.charAt(column) == right.charAt(column) ? equalRun + 1 : 0;
+                    longestMatch[column] = Math.max(longestMatch[column], equalRun);
+                }
             }
         }
 
-        // write output
-        PrintWriter pw = new PrintWriter(
-            new BufferedWriter(new FileWriter("cownomics.out")));
-        pw.println(answer);
-        pw.close();
+        int shortest = columns;
+        for (int start = 0; start < columns; start++) {
+            int candidate = longestMatch[start] + 1;
+            if (candidate <= columns - start) {
+                shortest = Math.min(shortest, candidate);
+            }
+        }
+        return shortest;
     }
 }
